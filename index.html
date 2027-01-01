@@ -155,16 +155,19 @@ function costTab(){
   const row=(n,sub,v)=>`<div class="w"><div><b>${esc(n)}</b><div class="s">${sub}</div></div><b>${money(v)}</b></div>`;
   return `<div class="box"><h2>Tiệm ${NAMES[s]}: ${money(total(a))}</h2>${wage.length?row('Lương nhân viên','Tự động',total(wage)):''}${other.map(([d,n,v,full])=>row(n,vn(d)+(full?' · chia từ '+money(full):''),v)).join('')}${Object.entries(dd).map(([n,[v,tam]])=>row(n,'Chia theo ngày'+(tam?' · tạm tính':''),v)).join('')}</div>`;
  };
- return `<p class="s">Tháng ${vn(m)}. Chi phí chung chia theo doanh thu đã xử lý: MiMi ${r}%, 54 ${100-r}%.</p>`+box('mimi')+box('54');
+  const head=`<p class="s">Tháng ${vn(m)}. Chi phí chung chia theo doanh thu đã xử lý: MiMi ${r}%, 54 ${100-r}%.</p>`;
+ if(cshop===null)return '<p class="s">Chọn MiMi, 54 hoặc Chung để xem và ghi chi phí.</p>';
+ if(cshop)return head+box(cshop);
+ const a=spread(T.chung).filter(c=>c[0].startsWith(m)),g={};
+ a.forEach(([d,n,v,,k])=>{const key=k?n:n+' · '+vn(d),x=g[key]??=[0,k];x[0]+=v});
+ return head+`<div class="box"><h2>Chi phí chung: ${money(total(a))}</h2>${Object.entries(g).map(([n,[v,k]])=>`<div class="w"><div><b>${esc(n)}</b>${k?`<div class="s">Chia theo ngày${k==2?' · tạm tính':''}</div>`:''}</div><b>${money(v)}</b></div>`).join('')||'<p class="s">Tháng này chưa có khoản nào.</p>'}</div>`;
 }
 function parseCost(text){
  let t=' '+text.normalize('NFC').toLowerCase().replace(/[-–—;]|,(?!\d)|\.(?!\d)/g,' ').replace(/\s+/g,' ').trim()+' ';
  const cut=t.search(/ (ngày|tháng|tiệm|mimi|mi mi) | ?\d/);
  const name=t.slice(0,cut<0?0:cut).trim();if(!name)return{error:'Thiếu tên khoản chi.'};
  t=t.slice(cut<0?0:cut);
- const mimi=/ (tiệm )?(mimi|mi mi) /,b54=/ tiệm 54 /,a=mimi.test(t),b=b54.test(t);
- if(a&&b||!a&&!b&&t.includes(' tiệm '))return{error:'Tên tiệm chưa rõ (MiMi hoặc 54).'};
- const shop=a?'mimi':b?'54':'';t=t.replace(a?mimi:b54,' ');
+ if(/ (tiệm|mimi|mi mi) /.test(' '+text.normalize('NFC').toLowerCase()+' '))return{error:'Không đọc tên tiệm, hãy chọn bằng nút ở trên.'};
  let date=iso();const re=/(?: ngày (\d{1,2}))?(?: tháng |\/)(\d{1,2})(?:(?: năm |\/)(\d{4}))?(?= )/,d=t.match(re);
  if(d){const y=+(d[3]||date.slice(0,4)),mo=+d[2],dd=+(d[1]||1);
   if(mo<1||mo>12||dd<1||dd>new Date(y,mo,0).getDate())return{error:'Ngày tháng không đúng.'};
@@ -176,12 +179,13 @@ function parseCost(text){
  else{const n=[...t.matchAll(/(\d[\d.]*) ?(nghìn|ngàn|k(?!\p{L})|đ)?/gu)];
   if(n.length==1){const v=+n[0][1].replace(/\./g,'');amt=v*(n[0][2]!='đ'&&v<1000?1000:1)}}
  if(!amt)return{error:'Chưa rõ số tiền.'};
- return{name:name[0].toUpperCase()+name.slice(1),shop,date,amt};
+ return{name:name[0].toUpperCase()+name.slice(1),date,amt};
 }
 async function runCost(text){
+ if(cshop===null)return tell('Chọn MiMi, 54 hoặc Chung trước khi gửi.');
  const c=parseCost(text);
  if(c.error)return tell('Chưa ghi: '+c.error);
- say='';$('say').value='';tell('Đang ghi…');c.rid=Date.now()+'-'+Math.random();
+ c.shop=cshop;say='';$('say').value='';tell('Đang ghi…');c.rid=Date.now()+'-'+Math.random();
  try{await api('addCost',{cost:c});day=c.date;heard=`Đã ghi ${c.name}, ${c.shop?'tiệm '+NAMES[c.shop]:'chia 2 tiệm'}, ngày ${vn(c.date)}: ${money(c.amt)}`;show();load()}
  catch(e){say=text;$('say').value=text;tell(e.name=='TypeError'?'Chưa nhận được phản hồi từ Google. Xem danh sách trước khi gửi lại.':'Chưa ghi được: '+e.message);load()}
 }
@@ -199,7 +203,8 @@ function top_(){
  const date=`<div class="r"><span class="s">Ngày</span><label class="d">${vn(day)} 📅<input type="date" id="day" value="${day}"></label></div>`;
  const guide=a=>`<table class="c">${a.map(x=>'<tr><td>'+x+'</td></tr>').join('')}</table>`,say_=`<div class="r"><input class="g" id="say" placeholder="Nói hoặc gõ lệnh"><button class="p" data-a="send">Gửi</button></div><div id="heard" class="s"></div>`;
  const pick=APP=='th'&&(tab==3||tab==4)?`<div class="r">${[['mimi','Tiệm MiMi'],['54','Tiệm 54']].map(([k,n])=>`<button class="g ${k==shop?'p':''}" data-sh="${k}">${n}</button>`).join('')}</div>`:'';
- $('top').innerHTML=pick+(tab<2?guide(['Nhận - Dung - 216','Xong - Dung - 216 - giặt sấy - 5 ký - 50 ngàn','Trả - Dung - 216 - chuyển khoản'])+say_:tab==4?guide(['Làm - Dung - ngày 6 tháng 8 - từ 8 giờ 22 đến 16 giờ 35 - 20 ngàn','Ăn trưa (Ăn tối) - Dung - ngày 6 tháng 8','Ứng tiền - Dung - ngày 6 tháng 8 - 200 ngàn'])+say_:tab==6?guide(['<b>Chi phí riêng của từng tiệm, nói rõ tên tiệm!</b>','Điện - tháng 12 - tiệm 54 - 6 triệu','Nước - tháng 11 - tiệm MiMi - 800 ngàn','Nước giặt - ngày 1 tháng 1 - 5 triệu','Thuê nhà - tháng 2 - tiệm MiMi - 16 triệu'])+say_:'')+(tab==0?`<div class="r"><input id="name" placeholder="Tên khách hàng"></div><div class="r"><input id="note" placeholder="Phân biệt khách (vd 3 số cuối SĐT)"><button class="p" data-a="add">Nhận đơn</button></div>`:tab==2||tab==3||tab==5||tab==6?date:'')+(tab<3?'<div class="r"><input id="q" placeholder="Tìm tên hoặc ghi chú"></div>':'');
+ const who=tab==6?`<div class="r">${[['mimi','MiMi'],['54','54'],['','Chung']].map(([k,n])=>`<button class="g ${k===cshop?'p':''}" data-a="cs" data-id="${k}">${n}</button>`).join('')}</div>`:'';
+ $('top').innerHTML=pick+who+(tab<2?guide(['Nhận - Dung - 216','Xong - Dung - 216 - giặt sấy - 5 ký - 50 ngàn','Trả - Dung - 216 - chuyển khoản'])+say_:tab==4?guide(['Làm - Dung - ngày 6 tháng 8 - từ 8 giờ 22 đến 16 giờ 35 - 20 ngàn','Ăn trưa (Ăn tối) - Dung - ngày 6 tháng 8','Ứng tiền - Dung - ngày 6 tháng 8 - 200 ngàn'])+say_:tab==6?guide(['Điện - tháng 12 - 6 triệu','Nước - tháng 11 - 800 ngàn','Nước giặt - ngày 1 tháng 1 - 5 triệu','Thuê nhà - tháng 2 - 16 triệu'])+say_:'')+(tab==0?`<div class="r"><input id="name" placeholder="Tên khách hàng"></div><div class="r"><input id="note" placeholder="Phân biệt khách (vd 3 số cuối SĐT)"><button class="p" data-a="add">Nhận đơn</button></div>`:tab==2||tab==3||tab==5||tab==6?date:'')+(tab<3?'<div class="r"><input id="q" placeholder="Tìm tên hoặc ghi chú"></div>':'');
  if($('q'))$('q').value=q;
  if($('say')){$('say').value=say;$('heard').textContent=heard}
  $('nav').innerHTML=(APP=='th'?[[4,'Nhân viên'],[3,'Thống kê'],[5,'Tổng hợp'],[6,'Chi phí']]:TABS.slice(0,3).map((t,i)=>[i,t])).map(([i,t])=>`<button class="${i==tab?'on':''}" data-tab="${i}">${t}</button>`).join('');
@@ -245,13 +250,27 @@ function parseWork(text){
  return w;
 }
 async function loadWork(){const s=shop;try{const r=await api('work');if(s!=shop)return;work=r.rows;if(tab==4)list()}catch(e){tell('Không tải được bảng Nhân viên: '+e.message)}}
+let ed=null,cshop=null;
+const digits=v=>String(v).replace(/\D/g,''),hm=v=>v?v.split(':').slice(0,2).map(x=>x.padStart(2,'0')).join(':'):'';
+const mins=v=>v?+v.slice(0,2)*60+ +v.slice(3):'';
+function startEdit(r){ed={old:r,name:r[1],rate:digits(r[2])||'20000',date:r[3].split('/').reverse().map(x=>x.padStart(2,'0')).join('-'),start:hm(r[4]),end:hm(r[5]),meal:digits(r[7]),adv:digits(r[8]),err:''}}
+function editBox(){
+ const f=(k,label,type)=>`<div class="r"><span class="s" style="width:90px">${label}</span><input class="g" data-f="${k}" ${type=='number'?'inputmode="numeric"':`type="${type}"`} value="${esc(ed[k])}"></div>`;
+ return `<div class="c">${f('name','Tên','text')}${f('date','Ngày','date')}${f('start','Giờ BĐ','time')}${f('end','Giờ KT','time')}${f('rate','Mức lương','number')}${f('meal','Phụ cấp','number')}${f('adv','Ứng','number')}<div class="s" style="color:var(--pay)">${esc(ed.err)}</div><div class="r"><button class="p g" data-a="eds">Lưu</button><button class="g" data-a="edx">Hủy</button></div></div>`;
+}
+async function saveEdit(){
+ const e=ed,s=shop;if(e.busy)return;e.busy=true;e.err='Đang lưu…';list();
+ try{await api('editWork',{shop:s,old:e.old,work:{name:e.name,date:e.date,start:mins(e.start),end:mins(e.end),rate:+digits(e.rate),meal:+digits(e.meal),adv:+digits(e.adv)}});
+  if(ed==e)ed=null;day=e.date;work=null;show();load()}
+ catch(x){e.busy=false;e.err=x.name=='TypeError'?'Chưa nhận được phản hồi. Tải lại trang để kiểm tra.':x.message;list()}
+}
 function workList(){
  if(!work){$('list').innerHTML='<p class="s">Đang tải…</p>';return loadWork()}
  const m=day.slice(5,7)+'/'+day.slice(0,4),num=v=>+String(v).replace(/[^\d-]/g,'')||0;
  const rows=work.filter(r=>r[3].slice(3)==m),sum={};
  rows.forEach(r=>sum[r[1]]=(sum[r[1]]||0)+num(r[9]));
  const days={};rows.forEach(r=>(days[r[3]]??=[]).push(r));
- const line=r=>`<div class="w"><div><b>${esc(r[1])}</b><div class="s">${r[4]?'Làm '+r[4]+' - '+r[5]+' ('+r[6]+')':r[8]?'Ứng tiền':'Phụ cấp ăn'}</div></div><b>${r[9]} đ</b></div>`;
+ const line=r=>ed&&ed.old.join('|')==r.join('|')?editBox():`<div class="w"><div><b>${esc(r[1])}</b><div class="s">${r[4]?'Làm '+r[4]+' - '+r[5]+' ('+r[6]+')':r[8]?'Ứng tiền':'Phụ cấp ăn'}</div></div><b>${r[9]} đ</b><button class="l" data-a="ed" data-id="${work.indexOf(r)}">Sửa</button></div>`;
  $('list').innerHTML=`<div class="r"><span class="s">Chọn tháng</span><label class="d">${vn(day)} 📅<input type="date" id="day" value="${day}"></label></div>
  <div class="box"><h2>Lương tháng ${m}</h2>${Object.entries(sum).map(([n,v])=>`<div class="w"><b>${esc(n)}</b><b class="n">${money(v)}</b></div>`).join('')||'<p class="s">Tháng này chưa có dòng nào.</p>'}</div>`+
   Object.keys(days).sort().reverse().map(d=>`<div class="day"><h2>Ngày ${d}</h2>${days[d].map(line).join('')}</div>`).join('');
@@ -281,15 +300,17 @@ function run(){
  show();
 }
 function show(){top_();list()}
-document.addEventListener('input',e=>{const t=e.target;if(t.id=='say')say=t.value;if(t.id=='q'){q=t.value;list()}if(t.dataset.amt)draft[t.dataset.amt]=t.value;if(t.dataset.d)draft[t.dataset.d]=t.value});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.f&&ed)ed[t.dataset.f]=t.value;if(t.id=='say')say=t.value;if(t.id=='q'){q=t.value;list()}if(t.dataset.amt)draft[t.dataset.amt]=t.value;if(t.dataset.d)draft[t.dataset.d]=t.value});
 document.addEventListener('change',e=>{if(e.target.id=='day'&&e.target.value){day=e.target.value;show()}});
 document.addEventListener('click',e=>{
  if(e.target.id=='day')try{e.target.showPicker()}catch(x){}
  const b=e.target.closest('button');if(!b)return;const {a,id,tab:t,per,sh}=b.dataset;
- if(sh){shop=sh;work=null;say=heard='';return show()}
- if(t){tab=+t;work=null;say=heard='';q=sel='';if(APP=='th'){show();return load()}return show()}if(per){period=+per;return list()}
+ if(sh){shop=sh;work=null;ed=null;say=heard='';return show()}
+ if(t){tab=+t;work=null;ed=null;say=heard='';q=sel='';if(APP=='th'){show();return load()}return show()}if(per){period=+per;return list()}
  if(a=='setup'){cfg={url:$('url').value.trim(),pin:$('pin').value};try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}return load()}if(a=='mic')return talk();if(a=='send')return run();
  if(a=='add'){const name=$('name').value.trim();if(!name||!ready)return $('name').focus();const note=$('note').value.trim();$('name').value=$('note').value='';return add(name,note)}
+ if(a=='ed'){startEdit(work[id]);return list()}if(a=='edx'){ed=null;return list()}if(a=='eds')return saveEdit();
+ if(a=='cs'){cshop=id;heard='';return show()}
  const o={...O[id]};
  if(a=='del'){if(armed!=id){armed=id;return list()}return save(id,null)}
  if(a=='done'){const n=+String(draft[id]||'').replace(/\D/g,'');if(!n){$('msg').textContent='Nhập số tiền trước khi bấm Xử lý xong.';return}$('msg').textContent='';o.amt=n;o.svc=(draft['s'+id]||'').trim();o.qty=(draft['q'+id]||'').trim();o.done=iso();o.doneT=Date.now()}
