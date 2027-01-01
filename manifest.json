@@ -1,0 +1,19 @@
+{
+  "name": "Giặt sấy TH",
+  "short_name": "Chủ tiệm TH",
+  "description": "Giặt sấy TH",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffaeb",
+  "theme_color": "#ffcd00",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
