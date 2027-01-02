@@ -35,15 +35,16 @@ let O={},col=null,ready=false,tab=APP=='th'?4:0,shop=APP=='54'?'54':'mimi',seq=0
 const TABS=['Nhận đơn','Hàng tồn','Đã trả','Thống kê','Nhân viên'],PER=['Ngày','Tháng','Năm','Tất cả'];
 let cfg={},rec=null,staff=false;
 try{cfg=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+cfg.url='https://script.google.com/macros/s/AKfycbyyu4Q7cmeI1Q-heN8FMnOMTFXafWTCcALp8PSiVvdBiUK5SQe84ZYJLuEv1wfx8NVmww/exec';
 const msg=t=>$('msg').textContent=t;
 async function api(action,data){
  const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({pin:cfg.pin,action,shop,...data})})).json();
  if(r.error)throw Error(r.error);return r;
 }
 let T=null;
-try{if(APP=='th'&&cfg.url){T=JSON.parse(localStorage.getItem(KEY+'-tk'));ready=!!T}}catch(e){}
+try{if(APP=='th'&&cfg.pin){T=JSON.parse(localStorage.getItem(KEY+'-tk'));ready=!!T}}catch(e){}
 async function load(){
- if(!cfg.url){msg('');return setup()}
+ if(!cfg.pin){msg('');return setup()}
  const n=++seq,shops=tab==5?['mimi','54']:[shop];
  if(APP=='th'){
   msg(T?'Đang cập nhật…':'Đang tải dữ liệu…');
@@ -59,7 +60,7 @@ async function load(){
   O=Object.assign({},...rs.map((r,i)=>Object.fromEntries(Object.entries(r.orders).map(([k,v])=>[(shops[i+1]||i?shops[i]:'')+k,v]))));
   ready=true;msg('');show()}catch(e){if(n!=seq)return;msg('Không tải được dữ liệu: '+e.message);setup()}
 }
-function setup(){$('list').innerHTML=`<div class="c"><div>Kết nối Google Sheet</div><div class="r"><input class="g" id="url" placeholder="Link Apps Script (…/exec)" value="${esc(cfg.url)}"></div><div class="r"><input class="g" id="pin" type="password" placeholder="Mật khẩu"><button class="p" data-a="setup">Kết nối</button></div></div>`}
+function setup(){$('list').innerHTML=`<div class="c"><div>Nhập mật khẩu</div><div class="r"><input class="g" id="pin" type="password" placeholder="Mật khẩu"><button class="p" data-a="setup">Kết nối</button></div></div>`}
 let chain=Promise.resolve();
 function save(id,o){
  if(!ready)return;
@@ -157,10 +158,10 @@ function costTab(){
  };
   const head=`<p class="s">Tháng ${vn(m)}. Chi phí chung chia theo doanh thu đã xử lý: MiMi ${r}%, 54 ${100-r}%.</p>`;
  if(cshop===null)return '<p class="s">Chọn MiMi, 54 hoặc Chung để xem và ghi chi phí.</p>';
- if(cshop)return head+box(cshop);
+ if(cshop)return head+box(cshop)+rawBox(m);
  const a=spread(T.chung).filter(c=>c[0].startsWith(m)),g={};
  a.forEach(([d,n,v,,k])=>{const key=k?n:n+' · '+vn(d),x=g[key]??=[0,k];x[0]+=v});
- return head+`<div class="box"><h2>Chi phí chung: ${money(total(a))}</h2>${Object.entries(g).map(([n,[v,k]])=>`<div class="w"><div><b>${esc(n)}</b>${k?`<div class="s">Chia theo ngày${k==2?' · tạm tính':''}</div>`:''}</div><b>${money(v)}</b></div>`).join('')||'<p class="s">Tháng này chưa có khoản nào.</p>'}</div>`;
+ return head+`<div class="box"><h2>Chi phí chung: ${money(total(a))}</h2>${Object.entries(g).map(([n,[v,k]])=>`<div class="w"><div><b>${esc(n)}</b>${k?`<div class="s">Chia theo ngày${k==2?' · tạm tính':''}</div>`:''}</div><b>${money(v)}</b></div>`).join('')||'<p class="s">Tháng này chưa có khoản nào.</p>'}</div>`+rawBox(m);
 }
 function parseCost(text){
  let t=' '+text.normalize('NFC').toLowerCase().replace(/[-–—;]|,(?!\d)|\.(?!\d)/g,' ').replace(/\s+/g,' ').trim()+' ';
@@ -250,10 +251,31 @@ function parseWork(text){
  return w;
 }
 async function loadWork(){const s=shop;try{const r=await api('work');if(s!=shop)return;work=r.rows;if(tab==4)list()}catch(e){tell('Không tải được bảng Nhân viên: '+e.message)}}
-let ed=null,cshop=null;
+let ed=null,cshop=null,arm='',raw=[];
 const digits=v=>String(v).replace(/\D/g,''),hm=v=>v?v.split(':').slice(0,2).map(x=>x.padStart(2,'0')).join(':'):'';
 const mins=v=>v?+v.slice(0,2)*60+ +v.slice(3):'';
 function startEdit(r){ed={old:r,name:r[1],rate:digits(r[2])||'20000',date:r[3].split('/').reverse().map(x=>x.padStart(2,'0')).join('-'),start:hm(r[4]),end:hm(r[5]),meal:digits(r[7]),adv:digits(r[8]),err:''}}
+const acts=(id,key,k)=>`<div><button class="l" data-a="${k}ed" data-id="${id}">Sửa</button><button class="l" data-a="${k}del" data-id="${id}">${arm==key?'Bấm lần nữa để xóa':'Xóa'}</button></div>`;
+async function delRow(key,action,data){
+ if(arm!=key){arm=key;return list()}
+ arm='';msg('Đang xóa…');
+ try{await api(action,data);msg('');work=null;list();load()}catch(x){msg('Chưa xóa được: '+(x.name=='TypeError'?'kiểm tra mạng rồi tải lại trang.':x.message));work=null;load()}
+}
+function costEdit(){
+ const f=(k,label,attr)=>`<div class="r"><span class="s" style="width:90px">${label}</span><input class="g" data-f="${k}" ${attr} value="${esc(ed[k])}"></div>`;
+ return `<div class="c">${f('name','Khoản chi','')}${f('date','Ngày','type="date"')}${f('amt','Số tiền','inputmode="numeric"')}<div class="r"><span class="s" style="width:90px">Thuộc</span><select class="g" data-f="to" style="font:inherit;padding:10px">${[['mimi','MiMi'],['54','54'],['','Chung']].map(([k,n])=>`<option value="${k}" ${k===ed.to?'selected':''}>${n}</option>`).join('')}</select></div><div class="s" style="color:var(--pay)">${esc(ed.err)}</div><div class="r"><button class="p g" data-a="csave">Lưu</button><button class="g" data-a="edx">Hủy</button></div></div>`;
+}
+async function saveCost(){
+ const e=ed;if(e.busy)return;e.busy=true;e.err='Đang lưu…';list();
+ try{await api('editCost',{shop2:e.from,old:e.old,cost:{shop:e.to,name:e.name,date:e.date,amt:+digits(e.amt)}});
+  if(ed==e)ed=null;day=e.date;cshop=e.to;show();load()}
+ catch(x){e.busy=false;e.err=x.name=='TypeError'?'Chưa nhận được phản hồi. Tải lại trang để kiểm tra.':x.message;list()}
+}
+// các dòng đã ghi trên Sheet của nút đang chọn, trong tháng m (lương tự động không sửa ở đây)
+function rawBox(m){
+ raw=(cshop?T.shops[cshop].c.filter(c=>c[1]!='Lương nhân viên'):T.chung).filter(c=>c[0].startsWith(m)).sort((a,b)=>b[0].localeCompare(a[0]));
+ return `<div class="box"><h2>Khoản đã ghi (sửa, xóa)</h2>${raw.map((c,i)=>ed&&ed.old.join('|')==c.join('|')?costEdit():`<div class="w"><div><b>${esc(c[1])}</b><div class="s">${vn(c[0])} · ${money(c[2])}</div></div>${acts(i,'c'+cshop+c.join('|'),'c')}</div>`).join('')||'<p class="s">Không có khoản nào ghi trong tháng này.</p>'}</div>`;
+}
 function editBox(){
  const f=(k,label,type)=>`<div class="r"><span class="s" style="width:90px">${label}</span><input class="g" data-f="${k}" ${type=='number'?'inputmode="numeric"':`type="${type}"`} value="${esc(ed[k])}"></div>`;
  return `<div class="c">${f('name','Tên','text')}${f('date','Ngày','date')}${f('start','Giờ BĐ','time')}${f('end','Giờ KT','time')}${f('rate','Mức lương','number')}${f('meal','Phụ cấp','number')}${f('adv','Ứng','number')}<div class="s" style="color:var(--pay)">${esc(ed.err)}</div><div class="r"><button class="p g" data-a="eds">Lưu</button><button class="g" data-a="edx">Hủy</button></div></div>`;
@@ -270,7 +292,7 @@ function workList(){
  const rows=work.filter(r=>r[3].slice(3)==m),sum={};
  rows.forEach(r=>sum[r[1]]=(sum[r[1]]||0)+num(r[9]));
  const days={};rows.forEach(r=>(days[r[3]]??=[]).push(r));
- const line=r=>ed&&ed.old.join('|')==r.join('|')?editBox():`<div class="w"><div><b>${esc(r[1])}</b><div class="s">${r[4]?'Làm '+r[4]+' - '+r[5]+' ('+r[6]+')':r[8]?'Ứng tiền':'Phụ cấp ăn'}</div></div><b>${r[9]} đ</b><button class="l" data-a="ed" data-id="${work.indexOf(r)}">Sửa</button></div>`;
+ const line=r=>ed&&ed.old.join('|')==r.join('|')?editBox():`<div class="w"><div><b>${esc(r[1])}</b><div class="s">${r[4]?'Làm '+r[4]+' - '+r[5]+' ('+r[6]+')':r[8]?'Ứng tiền':'Phụ cấp ăn'}</div></div><b>${r[9]} đ</b>${acts(work.indexOf(r),'w'+r.join('|'),'w')}</div>`;
  $('list').innerHTML=`<div class="r"><span class="s">Chọn tháng</span><label class="d">${vn(day)} 📅<input type="date" id="day" value="${day}"></label></div>
  <div class="box"><h2>Lương tháng ${m}</h2>${Object.entries(sum).map(([n,v])=>`<div class="w"><b>${esc(n)}</b><b class="n">${money(v)}</b></div>`).join('')||'<p class="s">Tháng này chưa có dòng nào.</p>'}</div>`+
   Object.keys(days).sort().reverse().map(d=>`<div class="day"><h2>Ngày ${d}</h2>${days[d].map(line).join('')}</div>`).join('');
@@ -307,10 +329,12 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const {a,id,tab:t,per,sh}=b.dataset;
  if(sh){shop=sh;work=null;ed=null;say=heard='';return show()}
  if(t){tab=+t;work=null;ed=null;say=heard='';q=sel='';if(APP=='th'){show();return load()}return show()}if(per){period=+per;return list()}
- if(a=='setup'){cfg={url:$('url').value.trim(),pin:$('pin').value};try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}return load()}if(a=='mic')return talk();if(a=='send')return run();
+ if(a=='setup'){cfg={url:cfg.url,pin:$('pin').value};try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}return load()}if(a=='mic')return talk();if(a=='send')return run();
  if(a=='add'){const name=$('name').value.trim();if(!name||!ready)return $('name').focus();const note=$('note').value.trim();$('name').value=$('note').value='';return add(name,note)}
- if(a=='ed'){startEdit(work[id]);return list()}if(a=='edx'){ed=null;return list()}if(a=='eds')return saveEdit();
- if(a=='cs'){cshop=id;heard='';return show()}
+ if(a=='wed'){arm='';startEdit(work[id]);return list()}if(a=='wdel'){ed=null;return delRow('w'+work[id].join('|'),'editWork',{old:work[id],work:null})}
+ if(a=='ced'){arm='';const c=raw[id];ed={old:c,from:cshop,to:cshop,date:c[0],name:c[1],amt:String(c[2]),err:''};return list()}if(a=='cdel'){ed=null;return delRow('c'+cshop+raw[id].join('|'),'editCost',{shop2:cshop,old:raw[id],cost:null})}
+ if(a=='csave')return saveCost();if(a=='edx'){ed=null;return list()}if(a=='eds')return saveEdit();
+ if(a=='cs'){cshop=id;ed=null;arm='';heard='';return show()}
  const o={...O[id]};
  if(a=='del'){if(armed!=id){armed=id;return list()}return save(id,null)}
  if(a=='done'){const n=+String(draft[id]||'').replace(/\D/g,'');if(!n){$('msg').textContent='Nhập số tiền trước khi bấm Xử lý xong.';return}$('msg').textContent='';o.amt=n;o.svc=(draft['s'+id]||'').trim();o.qty=(draft['q'+id]||'').trim();o.done=iso();o.doneT=Date.now()}
@@ -319,6 +343,35 @@ document.addEventListener('click',e=>{
  save(id,o);
 });
 show();load();
+if(APP=='th'&&window.PublicKeyCredential){
+ const LK=KEY+'-lock',box=document.createElement('div');let away=0;
+ box.style.cssText='position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px';
+ const cred=()=>{try{return localStorage.getItem(LK)}catch(e){return null}};
+ const rnd=()=>crypto.getRandomValues(new Uint8Array(32));
+ const cover=on=>{if(on){document.body.append(box);document.activeElement.blur?.()}else box.remove();document.querySelectorAll('main,nav').forEach(x=>x.inert=on)};
+ async function unlock(){
+  try{const id=cred();
+   if(id)await navigator.credentials.get({publicKey:{challenge:rnd(),userVerification:'required',allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(id),c=>c.charCodeAt(0))}]}});
+   else{const c=await navigator.credentials.create({publicKey:{challenge:rnd(),rp:{name:'Giặt sấy TH'},user:{id:rnd(),name:'chu-tiem',displayName:'Chủ tiệm'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'}}});
+    localStorage.setItem(LK,btoa(String.fromCharCode(...new Uint8Array(c.rawId))))}
+   cover(false)
+  }catch(e){box.querySelector('p').textContent='Chưa mở khóa được. Hãy thử lại.'}
+ }
+ function lock(){
+  box.innerHTML=`<h1>Giặt sấy TH</h1><p class="s"></p><button class="p wide">${cred()?'Mở khóa':'Bật khóa Face ID / vân tay'}</button><button class="l">Xóa mật khẩu đã lưu, đăng nhập lại</button>`;
+  const [open,reset]=box.querySelectorAll('button');
+  open.onclick=e=>{e.stopPropagation();unlock()};
+  reset.onclick=e=>{e.stopPropagation();try{[KEY,KEY+'-tk',LK].forEach(k=>localStorage.removeItem(k))}catch(x){}location.reload()};
+  cover(true);
+ }
+ // che ngay khi rời app; quay lại sau hơn 5 giây thì phải mở khóa lại
+ let locked=true;const u=unlock;unlock=async()=>{await u();locked=box.isConnected};
+ lock();
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){away=Date.now();if(!locked)cover(true),box.innerHTML=''}
+  else if(locked||Date.now()-away>5000){locked=true;lock()}else cover(false);
+ });
+}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready&&!/INPUT/.test(document.activeElement.tagName))chain=chain.then(load)});
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
